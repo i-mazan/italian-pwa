@@ -280,9 +280,7 @@ label.muted { display: block; margin-top: 12px; }
 .conj-list .icon-btn { font-size: 15px; padding: 2px 6px; }
 .conj-list .conj-head { grid-column: 1 / -1; margin-top: 6px; color: var(--muted); font: italic 14px var(--serif); }
 .conj-list .conj-head:first-child { margin-top: 0; }
-.conj-list .conj-head .aux { color: var(--accent); font-weight: 700; }
-.pp-preview { margin-top: 6px; font-size: 14px; }
-.pp-preview:empty { display: none; }
+.conj-list .pp-line { grid-column: 1 / 3; white-space: pre; }
 .word .it { font: 700 18px var(--serif); }
 .word .example { font-style: italic; margin-top: 2px; }
 .word .art { color: var(--accent); font: italic 15px var(--serif); }

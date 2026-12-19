@@ -181,13 +181,9 @@ function regularForms(inf, isc = takesIsc(inf)) {
 }
 
 // ---------- passato prossimo ----------
-// Stored as w.conj.passato = { aux: 'avere' | 'essere' | 'both', part: 'mangiato' }; the six forms are built from it.
+// Stored as w.conj.passato = { aux: 'avere' | 'essere' | 'both', part: 'mangiato' }.
 const AUX = ['avere', 'essere', 'both'];
 const AUX_LABEL = { avere: 'avere', essere: 'essere', both: 'avere or essere' };
-const AUX_FORMS = {
-  avere: ['ho', 'hai', 'ha', 'abbiamo', 'avete', 'hanno'],
-  essere: ['sono', 'sei', 'è', 'siamo', 'siete', 'sono'],
-};
 const passatoOf = w => (w.conj && w.conj.passato && w.conj.passato.part ? w.conj.passato : null);
 // 'avere', 'a', 'essere/avere', 'entrambi' ... -> 'avere' | 'essere' | 'both' | ''
 function normAux(s) {
@@ -195,17 +191,6 @@ function normAux(s) {
   if (!s) return '';
   const a = /\bav|^a$/.test(s), e = /\bes|^e$/.test(s);
   return /both|entramb|\/|\+/.test(s) || (a && e) ? 'both' : a ? 'avere' : e ? 'essere' : '';
-}
-// With essere the participle agrees: andato/a, andati/e.
-function passatoForms(inf, p) {
-  if (!p || !p.part) return null;
-  const refl = verbParts(inf || '').refl;
-  const part = p.part.trim();
-  const m = part.match(/^(.+)o$/);
-  const agree = i => (m ? m[1] + (i < 3 ? 'o/a' : 'i/e') : part);
-  const withEssere = i => (refl ? REFL[i] + ' ' : '') + AUX_FORMS.essere[i] + ' ' + agree(i);
-  const withAvere = i => (refl ? REFL[i] + ' ' : '') + AUX_FORMS.avere[i] + ' ' + part;
-  return PRON.map((_, i) => (p.aux === 'essere' ? withEssere(i) : p.aux === 'both' ? withAvere(i) + ' / ' + withEssere(i) : withAvere(i)));
 }
 // Irregular past participles. Keys are endings, so compounds follow (prendere -> preso, so comprendere -> compreso).
 const PART_TAILS = {
@@ -490,17 +475,13 @@ function conjRows(w) {
   ]);
   const pp = passatoOf(w);
   if (!pp) return rows;
-  // Spoken without the gender endings and only the first helper: "sono andato", not "sono andato slash a".
-  const say = s => s.split(' / ')[0].replace(/([^\s/])\/\S+/g, '$1');
+  // Just the helper verb and the participle, no conjugated forms.
   return [
     ...(pres.length ? [h('div', { class: 'conj-head' }, 'Presente')] : []),
     ...rows,
-    h('div', { class: 'conj-head' }, 'Passato prossimo · ', h('span', { class: 'aux' }, AUX_LABEL[pp.aux] || 'avere')),
-    ...passatoForms(w.it, pp).flatMap((f, i) => [
-      h('span', { class: 'hl' }, PRON_LABEL[PRON[i]]),
-      h('span', null, f),
-      speakBtn(say(f)),
-    ]),
+    h('div', { class: 'conj-head' }, 'Passato prossimo'),
+    h('span', { class: 'pp-line' }, h('span', { class: 'hl' }, pp.aux === 'both' ? 'avere / essere' : pp.aux || 'avere'), '  ', pp.part),
+    speakBtn(pp.part),
   ];
 }
 
@@ -538,19 +519,13 @@ function openEditor(existing) {
       }, 'Autofill regular'),
       h('span', { class: 'muted' }, 'Check the forms before saving.')));
   const pp0 = passatoOf(w);
-  const auxSel = h('select', { onchange: showPassato },
+  const auxSel = h('select', null,
     AUX.map(a => h('option', { value: a, selected: (pp0 ? pp0.aux : 'avere') === a }, AUX_LABEL[a])));
-  const partIn = h('input', { value: pp0 ? pp0.part : '', autocapitalize: 'off', placeholder: 'mangiato', oninput: showPassato });
-  const ppPreview = h('div', { class: 'muted pp-preview' });
-  function showPassato() {
-    const forms = passatoForms(f.it.value, { aux: auxSel.value, part: partIn.value });
-    ppPreview.textContent = forms ? forms.join(', ') : '';
-  }
+  const partIn = h('input', { value: pp0 ? pp0.part : '', autocapitalize: 'off', placeholder: 'mangiato' });
   const passatoBox = h('fieldset', null,
     h('legend', { class: 'muted' }, 'Past tense (passato prossimo)'),
     h('label', null, 'Helper verb'), auxSel,
     h('label', null, 'Past participle'), partIn,
-    ppPreview,
     h('div', { class: 'row' },
       h('button', {
         class: 'btn secondary', type: 'button',
@@ -560,7 +535,6 @@ function openEditor(existing) {
           if (!part) return alert('Enter the infinitive first (ending in -are, -ere, -ire, or -arsi, -ersi, -irsi).');
           partIn.value = part;
           auxSel.value = guessAux(inf);
-          showPassato();
         },
       }, 'Autofill'),
       h('span', { class: 'muted' }, 'Check the participle and helper verb before saving.')));
@@ -643,10 +617,8 @@ function openEditor(existing) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   f.it.addEventListener('input', syncIsc);
-  f.it.addEventListener('input', showPassato); // reflexive verbs show mi sono ...
   syncIsc();
   syncVerb();
-  showPassato();
   dlg.showModal();
 }
 
