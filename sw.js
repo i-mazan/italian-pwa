@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'parole-v98';
+const CACHE = 'parole-v99';
 const ASSETS = [
   './',
   'index.html',

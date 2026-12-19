@@ -35,3 +35,10 @@ defArticle;indefArticle;italian;russian;pos;example
 il;un;libro;книга;noun;Leggo un libro.
 ```
 `pos` is one of `noun`, `verb`, `adj`, `adv`, `phrase`, `other`. Importing a word that already exists updates it and keeps its progress.
+
+Verbs can also have `io;tu;lui;noi;voi;loro` (present) and `aux;participle` (passato prossimo). `aux` is `avere`, `essere` or `both`. When they are empty, regular forms, the participle and the helper verb are suggested.
+
+```
+italian;russian;pos;aux;participle
+andare;идти;verb;essere;andato
+```

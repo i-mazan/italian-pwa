@@ -9,7 +9,7 @@ const PRON_LABEL = { io: 'io', tu: 'tu', lui: 'lui/lei', noi: 'noi', voi: 'voi',
 const DAY = 864e5;
 const INTERVALS = [1, 2, 4, 8, 16]; // days per Leitner box 1..5
 const SESSION_SIZE = 10;
-const CSV_COLUMNS = ['defArticle', 'indefArticle', 'italian', 'russian', 'pos', 'example', ...PRON];
+const CSV_COLUMNS = ['defArticle', 'indefArticle', 'italian', 'russian', 'pos', 'example', ...PRON, 'aux', 'participle'];
 
 function loadJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -178,6 +178,79 @@ function regularForms(inf, isc = takesIsc(inf)) {
     return st + end;
   });
   return refl ? forms.map((f, i) => REFL[i] + ' ' + f) : forms;
+}
+
+// ---------- passato prossimo ----------
+// Stored as w.conj.passato = { aux: 'avere' | 'essere' | 'both', part: 'mangiato' }; the six forms are built from it.
+const AUX = ['avere', 'essere', 'both'];
+const AUX_LABEL = { avere: 'avere', essere: 'essere', both: 'avere or essere' };
+const AUX_FORMS = {
+  avere: ['ho', 'hai', 'ha', 'abbiamo', 'avete', 'hanno'],
+  essere: ['sono', 'sei', 'è', 'siamo', 'siete', 'sono'],
+};
+const passatoOf = w => (w.conj && w.conj.passato && w.conj.passato.part ? w.conj.passato : null);
+// 'avere', 'a', 'essere/avere', 'entrambi' ... -> 'avere' | 'essere' | 'both' | ''
+function normAux(s) {
+  s = (s || '').trim().toLowerCase();
+  if (!s) return '';
+  const a = /\bav|^a$/.test(s), e = /\bes|^e$/.test(s);
+  return /both|entramb|\/|\+/.test(s) || (a && e) ? 'both' : a ? 'avere' : e ? 'essere' : '';
+}
+// With essere the participle agrees: andato/a, andati/e.
+function passatoForms(inf, p) {
+  if (!p || !p.part) return null;
+  const refl = verbParts(inf || '').refl;
+  const part = p.part.trim();
+  const m = part.match(/^(.+)o$/);
+  const agree = i => (m ? m[1] + (i < 3 ? 'o/a' : 'i/e') : part);
+  const withEssere = i => (refl ? REFL[i] + ' ' : '') + AUX_FORMS.essere[i] + ' ' + agree(i);
+  const withAvere = i => (refl ? REFL[i] + ' ' : '') + AUX_FORMS.avere[i] + ' ' + part;
+  return PRON.map((_, i) => (p.aux === 'essere' ? withEssere(i) : p.aux === 'both' ? withAvere(i) + ' / ' + withEssere(i) : withAvere(i)));
+}
+// Irregular past participles. Keys are endings, so compounds follow (prendere -> preso, so comprendere -> compreso).
+const PART_TAILS = {
+  essere: 'stato', bere: 'bevuto', fare: 'fatto', rimanere: 'rimasto', venire: 'venuto', morire: 'morto',
+  aprire: 'aperto', coprire: 'coperto', offrire: 'offerto', soffrire: 'sofferto', spegnere: 'spento',
+  parere: 'parso', valere: 'valso', piacere: 'piaciuto', tacere: 'taciuto', giacere: 'giaciuto',
+  cuocere: 'cotto', nuocere: 'nociuto', muovere: 'mosso', cuotere: 'cosso', cutere: 'cusso',
+  trarre: 'tratto', porre: 'posto', durre: 'dotto', vedere: 'visto', scrivere: 'scritto', vivere: 'vissuto',
+  leggere: 'letto', reggere: 'retto', teggere: 'tetto', struggere: 'strutto', friggere: 'fritto', dirigere: 'diretto',
+  giungere: 'giunto', pungere: 'punto', pingere: 'pinto', fingere: 'finto', tingere: 'tinto', stringere: 'stretto',
+  piangere: 'pianto', volgere: 'volto', sorgere: 'sorto', porgere: 'porto', accorgere: 'accorto',
+  mergere: 'merso', spargere: 'sparso', solvere: 'solto', vincere: 'vinto', mettere: 'messo',
+  rendere: 'reso', tendere: 'teso', cendere: 'ceso', fendere: 'feso', pendere: 'peso',
+  cidere: 'ciso', ridere: 'riso', videre: 'viso', chiudere: 'chiuso', cludere: 'cluso', ludere: 'luso',
+  chiedere: 'chiesto', spondere: 'sposto', scondere: 'scosto', perdere: 'perso', mordere: 'morso',
+  correre: 'corso', rompere: 'rotto', nascere: 'nato', conoscere: 'conosciuto', crescere: 'cresciuto',
+  primere: 'presso', sumere: 'sunto', sistere: 'sistito',
+  scegliere: 'scelto', cogliere: 'colto', togliere: 'tolto', sciogliere: 'sciolto',
+};
+// Whole verbs only (a "dire" ending would also catch spedire, tradire).
+const PART_EXACT = {
+  dire: 'detto', contraddire: 'contraddetto', predire: 'predetto', disdire: 'disdetto', benedire: 'benedetto',
+  maledire: 'maledetto', apparire: 'apparso', comparire: 'comparso', scomparire: 'scomparso',
+  succedere: 'successo', concedere: 'concesso',
+};
+const PART_TAIL_KEYS = Object.keys(PART_TAILS).sort((a, b) => b.length - a.length);
+// Verbs that take essere, and ones that take either. Everything else defaults to avere (reflexive verbs always essere).
+const ESSERE_VERBS = new Set(['andare', 'venire', 'arrivare', 'partire', 'entrare', 'uscire', 'riuscire', 'tornare',
+  'ritornare', 'restare', 'rimanere', 'stare', 'essere', 'nascere', 'morire', 'diventare', 'divenire', 'cadere',
+  'piacere', 'dispiacere', 'sembrare', 'parere', 'succedere', 'accadere', 'capitare', 'costare', 'bastare', 'durare',
+  'apparire', 'sparire', 'scomparire', 'esistere', 'fuggire', 'scappare', 'dimagrire', 'ingrassare', 'invecchiare',
+  'svenire', 'avvenire', 'intervenire', 'emergere', 'evadere']);
+const BOTH_VERBS = new Set(['correre', 'salire', 'scendere', 'cominciare', 'iniziare', 'finire', 'passare', 'cambiare',
+  'crescere', 'vivere', 'aumentare', 'diminuire', 'mancare', 'servire', 'guarire', 'migliorare', 'peggiorare',
+  'continuare', 'saltare', 'volare', 'suonare']);
+const guessAux = inf => { const { base, refl } = verbParts(inf); return refl || ESSERE_VERBS.has(base) ? 'essere' : BOTH_VERBS.has(base) ? 'both' : 'avere'; };
+
+// Past participle suggestion: known irregular ones, otherwise -ato / -uto / -ito. Null when it isn't an infinitive.
+function guessParticiple(inf) {
+  const { base } = verbParts(inf);
+  if (PART_EXACT[base]) return PART_EXACT[base];
+  const tail = PART_TAIL_KEYS.find(t => base.endsWith(t));
+  if (tail) return base.slice(0, -tail.length) + PART_TAILS[tail];
+  const m = base.match(/^(.+)(are|ere|ire)$/);
+  return m ? m[1] + { are: 'ato', ere: 'uto', ire: 'ito' }[m[2]] : null;
 }
 
 // ---------- spaced repetition ----------
@@ -383,7 +456,7 @@ const openVerbs = new Set();
 
 function wordRow(w) {
   const art = [w.defArticle, w.indefArticle].filter(Boolean).join(' / ');
-  const expandable = hasConj(w);
+  const expandable = hasConj(w) || (w.pos === 'verb' && !!passatoOf(w));
   const open = expandable && openVerbs.has(w.id);
   const row = h('div', { class: 'word' },
     h('div', { class: 'main' },
@@ -403,13 +476,32 @@ function wordRow(w) {
       }, open ? '▾' : '▸') : null),
     speakBtn(itSpoken(w)),
     h('button', { class: 'icon-btn', title: 'Edit', onclick: () => openEditor(w) }, '✏️'),
-    open ? h('div', { class: 'conj-list' },
-      ...PRON.filter(p => conjOf(w)[p]).flatMap(p => [
-        h('span', { class: 'hl' }, PRON_LABEL[p]),
-        h('span', null, conjOf(w)[p]),
-        speakBtn(conjOf(w)[p]),
-      ])) : null);
+    open ? h('div', { class: 'conj-list' }, ...conjRows(w)) : null);
   return row;
+}
+
+// Library verb dropdown: present forms, then the passato prossimo (helper verb + forms).
+function conjRows(w) {
+  const pres = PRON.filter(p => conjOf(w)[p]);
+  const rows = pres.flatMap(p => [
+    h('span', { class: 'hl' }, PRON_LABEL[p]),
+    h('span', null, conjOf(w)[p]),
+    speakBtn(conjOf(w)[p]),
+  ]);
+  const pp = passatoOf(w);
+  if (!pp) return rows;
+  // Spoken without the gender endings and only the first helper: "sono andato", not "sono andato slash a".
+  const say = s => s.split(' / ')[0].replace(/([^\s/])\/\S+/g, '$1');
+  return [
+    ...(pres.length ? [h('div', { class: 'conj-head' }, 'Presente')] : []),
+    ...rows,
+    h('div', { class: 'conj-head' }, 'Passato prossimo · ', h('span', { class: 'aux' }, AUX_LABEL[pp.aux] || 'avere')),
+    ...passatoForms(w.it, pp).flatMap((f, i) => [
+      h('span', { class: 'hl' }, PRON_LABEL[PRON[i]]),
+      h('span', null, f),
+      speakBtn(say(f)),
+    ]),
+  ];
 }
 
 function openEditor(existing) {
@@ -445,6 +537,33 @@ function openEditor(existing) {
         },
       }, 'Autofill regular'),
       h('span', { class: 'muted' }, 'Check the forms before saving.')));
+  const pp0 = passatoOf(w);
+  const auxSel = h('select', { onchange: showPassato },
+    AUX.map(a => h('option', { value: a, selected: (pp0 ? pp0.aux : 'avere') === a }, AUX_LABEL[a])));
+  const partIn = h('input', { value: pp0 ? pp0.part : '', autocapitalize: 'off', placeholder: 'mangiato', oninput: showPassato });
+  const ppPreview = h('div', { class: 'muted pp-preview' });
+  function showPassato() {
+    const forms = passatoForms(f.it.value, { aux: auxSel.value, part: partIn.value });
+    ppPreview.textContent = forms ? forms.join(', ') : '';
+  }
+  const passatoBox = h('fieldset', null,
+    h('legend', { class: 'muted' }, 'Past tense (passato prossimo)'),
+    h('label', null, 'Helper verb'), auxSel,
+    h('label', null, 'Past participle'), partIn,
+    ppPreview,
+    h('div', { class: 'row' },
+      h('button', {
+        class: 'btn secondary', type: 'button',
+        onclick: () => {
+          const inf = f.it.value.trim();
+          const part = inf && guessParticiple(inf);
+          if (!part) return alert('Enter the infinitive first (ending in -are, -ere, -ire, or -arsi, -ersi, -irsi).');
+          partIn.value = part;
+          auxSel.value = guessAux(inf);
+          showPassato();
+        },
+      }, 'Autofill'),
+      h('span', { class: 'muted' }, 'Check the participle and helper verb before saving.')));
   // Ticked automatically for known -isc- verbs until the user changes it by hand.
   let iscTouched = false;
   function syncIsc() {
@@ -455,6 +574,7 @@ function openEditor(existing) {
 
   function syncVerb() {
     conjBox.hidden = f.pos.value !== 'verb';
+    passatoBox.hidden = f.pos.value !== 'verb';
     dlg.querySelector('#article-fields').hidden = !f.pos.value.startsWith('noun');
     dlg.querySelector('#example-fields').hidden = f.pos.value === 'phrase';
     // "without article" only makes sense for nouns and other (article-less) words
@@ -480,7 +600,13 @@ function openEditor(existing) {
       };
       const forms = {};
       if (data.pos === 'verb') PRON.forEach(p => { const v = conjInputs[p].value.trim(); if (v) forms[p] = v; });
-      data.conj = Object.keys(forms).length ? { presente: forms } : undefined;
+      // Keep any other tenses the word has; replace presente and passato with what the form shows.
+      const conj = Object.assign({}, existing && existing.conj);
+      delete conj.presente; delete conj.passato;
+      if (Object.keys(forms).length) conj.presente = forms;
+      const part = partIn.value.trim();
+      if (data.pos === 'verb' && part) conj.passato = { aux: auxSel.value, part };
+      data.conj = Object.keys(conj).length ? conj : undefined;
       if (existing) Object.assign(existing, data);
       else words.push({ id: crypto.randomUUID(), srs: {}, createdAt: Date.now(), ...data });
       (existing || words[words.length - 1]).updatedAt = Date.now();
@@ -499,6 +625,7 @@ function openEditor(existing) {
       field('indefArticle', 'Indefinite article (un, uno, una, un\')', { list: 'dl-indef', autocapitalize: 'off' })),
     h('div', { id: 'example-fields' }, field('example', 'Example sentence')),
     conjBox,
+    passatoBox,
     h('div', { class: 'row' },
       existing ? h('button', {
         class: 'btn danger', type: 'button',
@@ -516,8 +643,10 @@ function openEditor(existing) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   f.it.addEventListener('input', syncIsc);
+  f.it.addEventListener('input', showPassato); // reflexive verbs show mi sono ...
   syncIsc();
   syncVerb();
+  showPassato();
   dlg.showModal();
 }
 
@@ -851,19 +980,26 @@ function importCSV(text) {
     PRON.forEach(p => { const v = get(r, p); if (v) forms[p] = v; });
     let pos = get(r, 'pos').toLowerCase();
     if (oldNoun(pos)) pos = 'noun'; // older files use noun-m / noun-f
-    if (!POS.includes(pos)) pos = Object.keys(forms).length ? 'verb' : 'other';
+    let part = get(r, 'participle'), aux = normAux(get(r, 'aux'));
+    if (!POS.includes(pos)) pos = Object.keys(forms).length || part ? 'verb' : 'other';
     // A verb row without forms gets the regular ones; irregular verbs stay empty and are listed at the end.
     let filled = false;
     if (pos === 'verb' && !Object.keys(forms).length) {
       const reg = regularForms(it);
       if (reg) { PRON.forEach((p, i) => { forms[p] = reg[i]; }); filled = true; }
     }
+    // Passato prossimo: a missing participle or helper verb is suggested.
+    if (pos === 'verb' && !part) { part = guessParticiple(it) || ''; if (part) filled = true; }
+    if (pos === 'verb' && part && !aux) { aux = guessAux(it); filled = true; }
+    const conj = {};
+    if (Object.keys(forms).length) conj.presente = forms;
+    if (pos === 'verb' && part) conj.passato = { aux, part };
     const data = {
       it, ru, pos,
       defArticle: get(r, 'defArticle').toLowerCase(),
       indefArticle: get(r, 'indefArticle').toLowerCase(),
       example: get(r, 'example'),
-      conj: Object.keys(forms).length ? { presente: forms } : undefined,
+      conj: Object.keys(conj).length ? conj : undefined,
       updatedAt: Date.now(),
     };
     const newRu = ruList(data);
@@ -884,12 +1020,12 @@ function importCSV(text) {
     remember(nw);
     added++;
     if (filled) autofilled++;
-    else if (pos === 'verb' && !data.conj && isIrregular(it)) irregular.push(it);
+    if (pos === 'verb' && !conj.presente && isIrregular(it)) irregular.push(it);
   }
   saveWords();
   alert(`Import finished: ${added} added, ${existing} already in your library, ${skipped} skipped (no Italian or Russian).`
-    + (autofilled ? `\n\n${autofilled} verb${autofilled === 1 ? '' : 's'} got regular forms filled in. Please check them in the Library.` : '')
-    + (irregular.length ? `\n\nIrregular verbs without forms (type them by hand): ${irregular.join(', ')}.` : '')
+    + (autofilled ? `\n\n${autofilled} verb${autofilled === 1 ? '' : 's'} got forms filled in (present, past participle or helper verb). Please check them in the Library.` : '')
+    + (irregular.length ? `\n\nIrregular verbs without present forms (type them by hand): ${irregular.join(', ')}.` : '')
     + (notAdded.length ? `\n\nNot added to existing words (add them by hand if you want):\n${notAdded.join('\n')}` : ''));
 }
 
@@ -898,7 +1034,9 @@ function exportCSV() {
   const lines = [CSV_COLUMNS.join(';')];
   for (const w of words) {
     const c = conjOf(w);
-    const vals = [w.defArticle || '', w.indefArticle || '', w.it, w.ru, w.pos, w.example || '', ...PRON.map(p => c[p] || '')];
+    const pp = passatoOf(w);
+    const vals = [w.defArticle || '', w.indefArticle || '', w.it, w.ru, w.pos, w.example || '', ...PRON.map(p => c[p] || ''),
+      pp ? pp.aux : '', pp ? pp.part : ''];
     lines.push(vals.map(esc).join(';'));
   }
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
