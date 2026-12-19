@@ -1097,7 +1097,7 @@ function renderSettings() {
         onclick: () => { settings.theme = t; saveSettings(); applyTheme(); renderSettings(); },
       }, t === 'light' ? 'Light' : 'Dark'))),
     h('h3', null, 'CSV'),
-    h('p', { class: 'muted' }, 'Columns: ' + CSV_COLUMNS.join('; ') + '. Only italian and russian are required.'),
+    h('p', { class: 'muted' }, 'Columns: ' + CSV_COLUMNS.join('; ') + '. Only italian and russian are required. aux is avere, essere or both. Words you already have are skipped, except that a verb with no passato prossimo takes aux and participle from the file.'),
     h('div', { class: 'row' },
       h('button', { class: 'btn', onclick: () => fileInput.click() }, 'Import CSV'),
       h('button', { class: 'btn secondary', onclick: exportCSV }, 'Export CSV'),
