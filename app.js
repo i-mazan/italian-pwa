@@ -964,6 +964,7 @@ function importCSV(text) {
   const get = (r, n) => (col[n] >= 0 ? (r[col[n]] || '').trim() : '');
 
   let added = 0, existing = 0, skipped = 0, autofilled = 0;
+  const pastAdded = [];
   const irregular = [], notAdded = [];
   // An imported row is a word you already have when Italian and article match and at least one translation is shared
   // (la pesca — персик and la pesca — рыбалка stay separate words). Existing words are never changed.
@@ -981,6 +982,7 @@ function importCSV(text) {
     let pos = get(r, 'pos').toLowerCase();
     if (oldNoun(pos)) pos = 'noun'; // older files use noun-m / noun-f
     let part = get(r, 'participle'), aux = normAux(get(r, 'aux'));
+    const partGiven = !!part; // typed in the file, not guessed
     if (!POS.includes(pos)) pos = Object.keys(forms).length || part ? 'verb' : 'other';
     // A verb row without forms gets the regular ones; irregular verbs stay empty and are listed at the end.
     let filled = false;
@@ -1008,6 +1010,12 @@ function importCSV(text) {
       return newRu.some(x => have.has(normRu(x)));
     });
     if (match) { // already in the library (or earlier in the file): leave it alone, but report translations it doesn't have
+      // The one exception: a verb with no passato yet takes the one written in the file (guesses are never applied).
+      if (match.pos === 'verb' && !passatoOf(match) && partGiven && conj.passato) {
+        match.conj = Object.assign({}, match.conj, { passato: conj.passato });
+        match.updatedAt = Date.now();
+        if (!pastAdded.includes(match.it)) pastAdded.push(match.it);
+      }
       existing++;
       const have = new Set(ruList(match).map(normRu));
       const extra = newRu.filter(x => !have.has(normRu(x)));
@@ -1024,6 +1032,7 @@ function importCSV(text) {
   }
   saveWords();
   alert(`Import finished: ${added} added, ${existing} already in your library, ${skipped} skipped (no Italian or Russian).`
+    + (pastAdded.length ? `\n\nPassato prossimo added to ${pastAdded.length} verb${pastAdded.length === 1 ? '' : 's'} you already had: ${pastAdded.join(', ')}.` : '')
     + (autofilled ? `\n\n${autofilled} verb${autofilled === 1 ? '' : 's'} got forms filled in (present, past participle or helper verb). Please check them in the Library.` : '')
     + (irregular.length ? `\n\nIrregular verbs without present forms (type them by hand): ${irregular.join(', ')}.` : '')
     + (notAdded.length ? `\n\nNot added to existing words (add them by hand if you want):\n${notAdded.join('\n')}` : ''));
